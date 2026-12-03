@@ -18,9 +18,8 @@
 
     .hero-bg {
       position: relative;
-
       background-color: #032233;
-      background-image: url('./Tela de reunião_TOTVS petroleo_5.jpg');
+      background-image: url('./banner.jpg');
       background-size: cover;
       background-position: center right;
       background-repeat: no-repeat;
@@ -120,14 +119,13 @@
             CHECK-IN DO PARTICIPANTE
           </div>
 
-          <!-- Formulário de Check-in (sempre visível ao abrir ou atualizar a página) -->
+          <!-- Formulário de Check-in -->
           <div id="formView" class="p-6">
             <p class="text-xs text-slate-500 mb-5">
               Preencha seus dados abaixo para confirmar sua presença no encontro.
             </p>
 
             <form id="checkinForm" class="space-y-4" novalidate>
-              <!-- Nome Completo -->
               <div>
                 <label for="nome" class="block text-xs font-bold text-[#002233] uppercase tracking-wide mb-1.5">
                   Nome completo <span class="text-rose-500">*</span>
@@ -142,7 +140,6 @@
                 />
               </div>
 
-              <!-- E-mail Corporativo -->
               <div>
                 <label for="email" class="block text-xs font-bold text-[#002233] uppercase tracking-wide mb-1.5">
                   E-mail corporativo <span class="text-rose-500">*</span>
@@ -157,7 +154,6 @@
                 />
               </div>
 
-              <!-- Modalidade -->
               <div>
                 <label class="block text-xs font-bold text-[#002233] uppercase tracking-wide mb-1.5">
                   Como você está participando? <span class="text-rose-500">*</span>
@@ -204,10 +200,8 @@
                 </div>
               </div>
 
-              <!-- Mensagem de Erro / Aviso -->
               <div id="alertBox" class="hidden rounded-xl p-3 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200"></div>
 
-              <!-- Botão de Envio -->
               <button
                 type="submit"
                 id="submitBtn"
@@ -218,7 +212,7 @@
             </form>
           </div>
 
-          <!-- Tela de Confirmação (sem opção de registrar outro participante) -->
+          <!-- Tela de Confirmação -->
           <div id="receiptView" class="hidden p-6 text-center animate-fade-in">
             <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
               <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -254,6 +248,8 @@
   </main>
 
   <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyosvsStBfpWdCylk06EyCMwamSY7PupVGb8-Eotwt-1acBdb4L5JQFgDNKkFMrVHRk/exec";
+
     const formView = document.getElementById('formView');
     const receiptView = document.getElementById('receiptView');
     const checkinForm = document.getElementById('checkinForm');
@@ -263,8 +259,6 @@
     const submitBtn = document.getElementById('submitBtn');
 
     const DOMINIOS_BLOQUEADOS = ['gmail.com', 'outlook.com', 'outlook.com.br', 'hotmail.com', 'hotmail.com.br'];
-    const DEZ_DIAS_MS = 10 * 24 * 60 * 60 * 1000;
-    const STORAGE_KEY = 'totvs_lc_checkins_v2';
 
     function showAlert(msg) {
       alertBox.textContent = msg;
@@ -276,25 +270,6 @@
       alertBox.textContent = '';
     }
 
-    function checkLocalCooldown(email) {
-      try {
-        const records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-        const lastTime = records[email];
-        if (lastTime && (Date.now() - lastTime) < DEZ_DIAS_MS) {
-          return true;
-        }
-      } catch (e) {}
-      return false;
-    }
-
-    function saveLocalCooldown(email) {
-      try {
-        const records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-        records[email] = Date.now();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-      } catch (e) {}
-    }
-
     function exibirComprovante(dados, dataHoraStr) {
       document.getElementById('recNome').textContent = dados.nome;
       document.getElementById('recEmail').textContent = dados.email;
@@ -304,7 +279,7 @@
       receiptView.classList.remove('hidden');
     }
 
-    checkinForm.addEventListener('submit', function (e) {
+    checkinForm.addEventListener('submit', async function (e) {
       e.preventDefault();
       hideAlert();
 
@@ -327,18 +302,13 @@
 
       const dominio = email.split('@')[1];
       if (DOMINIOS_BLOQUEADOS.includes(dominio)) {
-        showAlert('Por favor, utilize um e-mail corporativo.');
+        showAlert('Por favor, utilize um e-mail corporativo (não são aceitos @gmail, @outlook ou @hotmail).');
         emailInput.focus();
         return;
       }
 
       if (!modalidadeEl) {
         showAlert('Selecione se você está participando no Auditório ou Remoto.');
-        return;
-      }
-
-      if (checkLocalCooldown(email)) {
-        showAlert('Este e-mail já realizou check-in recentemente.');
         return;
       }
 
@@ -353,32 +323,27 @@
 
       const agoraStr = new Date().toLocaleString('pt-BR');
 
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
-        google.script.run
-          .withSuccessHandler(function (res) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Confirmar Check-in';
+      try {
+        const response = await fetch(SCRIPT_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8'
+          },
+          body: JSON.stringify(payload)
+        });
 
-            if (res && res.status === 'success') {
-              saveLocalCooldown(email);
-              exibirComprovante(payload, agoraStr);
-            } else {
-              showAlert((res && res.message) || 'Não foi possível registrar o check-in.');
-            }
-          })
-          .withFailureHandler(function (err) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Confirmar Check-in';
-            showAlert('Erro de comunicação com a planilha: ' + err.message);
-          })
-          .registrarCheckin(payload);
-      } else {
-        setTimeout(function () {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Confirmar Check-in';
-          saveLocalCooldown(email);
+        const res = await response.json();
+
+        if (res && res.status === 'success') {
           exibirComprovante(payload, agoraStr);
-        }, 400);
+        } else {
+          showAlert((res && res.message) || 'Não foi possível registrar o check-in.');
+        }
+      } catch (err) {
+        showAlert('Erro de comunicação com a planilha. Verifique a permissão da implantação.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Confirmar Check-in';
       }
     });
   </script>
